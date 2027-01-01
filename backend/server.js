@@ -142,7 +142,7 @@ const server = http.createServer(async (req, res) => {
       if (Array.isArray(item.content)) {
         const parts = item.content.slice(0, 5).map((part) => {
           if (part?.type === "text" && typeof part.text === "string") return { type: "text", text: part.text.slice(0, 12000) };
-          if (part?.type === "image_url" && typeof part.image_url?.url === "string" && /^data:image\\/(jpeg|png|webp);base64,/i.test(part.image_url.url) && part.image_url.url.length <= 8000000) {
+          if (part?.type === "image_url" && typeof part.image_url?.url === "string" && /^data:image\/(jpeg|png|webp);base64,/i.test(part.image_url.url) && part.image_url.url.length <= 8000000) {
             return { type: "image_url", image_url: { url: part.image_url.url, detail: "auto" } };
           }
           throw new Error("Invalid image or message content");
