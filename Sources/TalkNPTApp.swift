@@ -56,6 +56,9 @@ final class ChatViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var showSettings = false
+    @Published var showProfile = false
+    @Published var profileName = UserDefaults.standard.string(forKey: "talknpt.profile.name") ?? ""
+    @Published var profileEmail = UserDefaults.standard.string(forKey: "talknpt.profile.email") ?? ""
     @Published var selectedPhoto: PhotosPickerItem?
     @Published var attachedImageDataURL: String?
 
@@ -308,7 +311,12 @@ struct ContentView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { vm.showProfile = true } label: {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 19, weight: .medium))
+                    }
+                    .accessibilityLabel("Profile")
                     Button { vm.newChat() } label: {
                         Image(systemName: "square.and.pencil")
                             .font(.system(size: 18, weight: .medium))
@@ -317,6 +325,46 @@ struct ContentView: View {
                     .accessibilityLabel("New chat")
                 }
             }
+        }
+        .sheet(isPresented: $vm.showProfile) {
+            NavigationStack {
+                Form {
+                    Section("Local profile") {
+                        TextField("Your name", text: $vm.profileName)
+                        TextField("Email address", text: $vm.profileEmail)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    Section {
+                        Text("This profile is stored only on this device. Email verification and secure cross-device sign-in are not available yet.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button("Save profile") {
+                            UserDefaults.standard.set(vm.profileName, forKey: "talknpt.profile.name")
+                            UserDefaults.standard.set(vm.profileEmail, forKey: "talknpt.profile.email")
+                            vm.showProfile = false
+                        }
+                        if !vm.profileName.isEmpty || !vm.profileEmail.isEmpty {
+                            Button("Sign out", role: .destructive) {
+                                vm.profileName = ""
+                                vm.profileEmail = ""
+                                UserDefaults.standard.removeObject(forKey: "talknpt.profile.name")
+                                UserDefaults.standard.removeObject(forKey: "talknpt.profile.email")
+                                vm.showProfile = false
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("TalkNPT profile")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Done") { vm.showProfile = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
         }
         .tint(Color(red: 0.35, green: 0.39, blue: 0.98))
     }
