@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UIKit
 
 enum TalkNPTConfig {
     static let assistantName = "TalkNPT"
@@ -6,9 +8,29 @@ enum TalkNPTConfig {
     static let chatURL = URL(string: "https://talknpt-backend.onrender.com/api/chat")
 }
 
+struct ImageURL: Codable { let url: String }
+struct ContentPart: Codable {
+    let type: String
+    var text: String?
+    var imageURL: ImageURL?
+    enum CodingKeys: String, CodingKey { case type, text; case imageURL = "image_url" }
+}
+enum MessageContent: Codable {
+    case text(String)
+    case parts([ContentPart])
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(String.self) { self = .text(value) }
+        else { self = .parts(try container.decode([ContentPart].self)) }
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self { case .text(let value): try container.encode(value); case .parts(let value): try container.encode(value) }
+    }
+}
 struct APIMessage: Codable {
     let role: String
-    let content: String
+    let content: MessageContent
 }
 
 struct ChatRequest: Encodable {
@@ -24,6 +46,7 @@ struct ChatBubble: Identifiable, Codable {
     var id: UUID = UUID()
     let isUser: Bool
     let text: String
+    var imageDataURL: String? = nil
 }
 
 @MainActor
@@ -33,6 +56,8 @@ final class ChatViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var showSettings = false
+    @Published var selectedPhoto: PhotosPickerItem?
+    @Published var attachedImageDataURL: String?
 
     private var history: [APIMessage] = []
     private let storageKey = "talknpt.chat.history.v1"
@@ -41,7 +66,15 @@ final class ChatViewModel: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: storageKey),
            let saved = try? JSONDecoder().decode([ChatBubble].self, from: data), !saved.isEmpty {
             bubbles = saved
-            history = saved.map { APIMessage(role: $0.isUser ? "user" : "assistant", content: $0.text) }
+            history = saved.map { bubble in
+                if let imageURL = bubble.imageDataURL {
+                    return APIMessage(role: "user", content: .parts([
+                        ContentPart(type: "text", text: bubble.text),
+                        ContentPart(type: "image_url", imageURL: ImageURL(url: imageURL))
+                    ]))
+                }
+                return APIMessage(role: bubble.isUser ? "user" : "assistant", content: .text(bubble.text))
+            }
         } else {
             startWelcome()
         }
@@ -61,11 +94,20 @@ final class ChatViewModel: ObservableObject {
 
     func send() async {
         let message = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !message.isEmpty, !isLoading else { return }
+        guard (!message.isEmpty || attachedImageDataURL != nil), !isLoading else { return }
         input = ""
         errorMessage = nil
-        bubbles.append(ChatBubble(isUser: true, text: message))
-        history.append(APIMessage(role: "user", content: message))
+        bubbles.append(ChatBubble(isUser: true, text: message, imageDataURL: attachedImageDataURL))
+        if let imageURL = attachedImageDataURL {
+            history.append(APIMessage(role: "user", content: .parts([
+                ContentPart(type: "text", text: message.isEmpty ? "Please describe this image." : message),
+                ContentPart(type: "image_url", imageURL: ImageURL(url: imageURL))
+            ])))
+        } else {
+            history.append(APIMessage(role: "user", content: .text(message)))
+        }
+        attachedImageDataURL = nil
+        selectedPhoto = nil
         save()
         isLoading = true
         defer { isLoading = false }
@@ -78,6 +120,22 @@ final class ChatViewModel: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func loadSelectedPhoto() async {
+        guard let selectedPhoto else { return }
+        do {
+            guard let data = try await selectedPhoto.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data) else { return }
+            let maxSide: CGFloat = 1400
+            let scale = min(1, maxSide / max(image.size.width, image.size.height))
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let renderer = UIGraphicsImageRenderer(size: size)
+            let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+            if let jpeg = resized.jpegData(compressionQuality: 0.76) {
+                attachedImageDataURL = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+            }
+        } catch { errorMessage = "Couldn't load that image. Please try another." }
     }
 
     private func save() {
@@ -145,6 +203,12 @@ struct BubbleView: View {
                     Text("TalkNPT")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
+                }
+                if let dataURL = bubble.imageDataURL,
+                   let encoded = dataURL.components(separatedBy: ",").last,
+                   let data = Data(base64Encoded: encoded),
+                   let image = UIImage(data: data) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 220, maxHeight: 220).clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 Group {
                     if let markdown = try? AttributedString(markdown: bubble.text) {
@@ -295,6 +359,14 @@ struct ContentView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 10) {
+            PhotosPicker(selection: $vm.selectedPhoto, matching: .images) {
+                Image(systemName: "plus").font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(.primary).frame(width: 42, height: 45)
+                    .background(Color(.secondarySystemBackground)).clipShape(Circle())
+            }
+            .accessibilityLabel("Attach image")
+            .onChange(of: vm.selectedPhoto) { _, _ in Task { await vm.loadSelectedPhoto() } }
+
             TextField("Message TalkNPT", text: $vm.input, axis: .vertical)
                 .focused($composerFocused)
                 .lineLimit(1...5)
