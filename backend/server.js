@@ -35,28 +35,27 @@ function shouldSearchWeb(message) {
 }
 
 async function searchWeb(query) {
-  const newsQuery = /\b(news|breaking|headlines)\b/i.test(query);
-  const response = await fetch("https://api.firecrawl.dev/v2/search", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      query: query.slice(0, 500),
-      sources: newsQuery ? ["web", "news"] : ["web"],
-      limit: 5,
-      safe: true
-    }),
+  const endpoint = new URL("https://www.bing.com/search");
+  endpoint.searchParams.set("format", "rss");
+  endpoint.searchParams.set("q", query.slice(0, 500));
+  const response = await fetch(endpoint, {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; TalkNPT/1.0)" },
     signal: AbortSignal.timeout(18_000)
   });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(\`Web search returned HTTP \${response.status}: \${detail.slice(0, 200)}\`);
-  }
-  const payload = await response.json();
-  const results = [...(payload.data?.web || []), ...(payload.data?.news || [])].slice(0, 8);
-  return results.map((item, index) => {
-    const description = item.description || item.snippet || "";
-    return \`\${index + 1}. \${item.title || "Untitled"}\nURL: \${item.url}\nSummary: \${description}\`;
-  }).join("\n\n");
+  if (!response.ok) throw new Error("Web search returned HTTP " + response.status);
+  const xml = await response.text();
+  const entries = [...xml.matchAll(/<item>([\\s\\S]*?)<\\/item>/gi)].slice(0, 8);
+  const decode = (value) => value
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  return entries.map((entry, index) => {
+    const block = entry[1];
+    const title = decode((block.match(/<title>([\\s\\S]*?)<\\/title>/i) || [,"Untitled"])[1]);
+    const link = decode((block.match(/<link>([\\s\\S]*?)<\\/link>/i) || [,""])[1]);
+    const description = decode((block.match(/<description>([\\s\\S]*?)<\\/description>/i) || [,""])[1]);
+    return (index + 1) + ". " + title + "\\nURL: " + link + "\\nSummary: " + description;
+  }).join("\\n\\n");
 }
 
 function send(res, status, payload) {
