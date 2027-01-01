@@ -114,7 +114,7 @@ final class ChatViewModel: ObservableObject {
 
         do {
             let reply = try await fetchReply()
-            history.append(APIMessage(role: "assistant", content: reply))
+            history.append(APIMessage(role: "assistant", content: .text(reply)))
             bubbles.append(ChatBubble(isUser: false, text: reply))
             save()
         } catch {
