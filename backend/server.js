@@ -29,7 +29,7 @@ async function serveStatic(req, res) {
 const windows = new Map();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 12;
-const MAX_BODY = 64 * 1024;
+const MAX_BODY = 10 * 1024 * 1024;
 
 function currentDateTimeContext() {
   const now = new Date();
@@ -137,17 +137,27 @@ const server = http.createServer(async (req, res) => {
   let messages;
   try {
     messages = body.messages.slice(-20).map((item) => {
-      if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") {
-        throw new Error("Invalid message format");
+      if (!item || !["user", "assistant"].includes(item.role)) throw new Error("Invalid message format");
+      if (typeof item.content === "string") return { role: item.role, content: item.content.slice(0, 12000) };
+      if (Array.isArray(item.content)) {
+        const parts = item.content.slice(0, 5).map((part) => {
+          if (part?.type === "text" && typeof part.text === "string") return { type: "text", text: part.text.slice(0, 12000) };
+          if (part?.type === "image_url" && typeof part.image_url?.url === "string" && /^data:image\\/(jpeg|png|webp);base64,/i.test(part.image_url.url) && part.image_url.url.length <= 8000000) {
+            return { type: "image_url", image_url: { url: part.image_url.url, detail: "auto" } };
+          }
+          throw new Error("Invalid image or message content");
+        });
+        return { role: item.role, content: parts };
       }
-      return { role: item.role, content: item.content.slice(0, 12000) };
+      throw new Error("Invalid message format");
     });
   } catch {
     return send(res, 400, { error: "One of the chat messages was invalid. Please start a new message and try again." });
   }
 
   let webContext = "";
-  const latestUserMessage = [...messages].reverse().find((item) => item.role === "user")?.content || "";
+  const latestContent = [...messages].reverse().find((item) => item.role === "user")?.content || "";
+  const latestUserMessage = typeof latestContent === "string" ? latestContent : latestContent.filter((p) => p.type === "text").map((p) => p.text).join(" ");
   if (shouldSearchWeb(latestUserMessage)) {
     try {
       webContext = await searchWeb(latestUserMessage);
