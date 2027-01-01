@@ -385,10 +385,10 @@ struct ContentView: View {
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 45, height: 45)
-                    .background(vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isLoading ? Color.gray.opacity(0.45) : Color.accentColor)
+                    .background((vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && vm.attachedImageDataURL == nil) || vm.isLoading ? Color.gray.opacity(0.45) : Color.accentColor)
                     .clipShape(Circle())
             }
-            .disabled(vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isLoading)
+            .disabled((vm.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && vm.attachedImageDataURL == nil) || vm.isLoading)
             .accessibilityLabel("Send message")
         }
         .padding(.horizontal, 13)
