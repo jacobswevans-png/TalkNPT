@@ -33,24 +33,35 @@
     textarea:focus{border-color:#686dff}.send{width:46px;height:46px;border:0;border-radius:50%;background:var(--accent);color:white;font-size:20px;font-weight:700}.send:disabled{opacity:.4}
     .attach{width:43px;height:43px;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--text);font-size:22px;flex-shrink:0}
     .preview{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#171923;border-top:1px solid var(--line)}.preview img{width:54px;height:54px;object-fit:cover;border-radius:10px}.preview button{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:20px}.body img.uploaded{display:block;max-width:210px;max-height:190px;object-fit:cover;border-radius:12px;margin-top:7px}
+.account{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:22px;padding:9px 13px;font-size:13px}
+.modal{position:fixed;inset:0;z-index:5;background:#0009;display:grid;place-items:center;padding:20px}.dialog{width:min(100%,390px);background:#1a1c26;border:1px solid var(--line);border-radius:22px;padding:22px;box-shadow:0 20px 70px #0008}.dialog h2{margin:0 0 8px;font-size:21px}.dialog p{color:var(--muted);font-size:13px;line-height:1.5}.dialog input{width:100%;margin:7px 0 12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px;color:var(--text);font:inherit}.dialog button{border:0;border-radius:12px;padding:12px 15px;background:var(--accent);color:white;font-weight:650}.dialog .secondary{background:var(--panel2);color:var(--text);margin-left:7px}.account-note{font-size:12px!important;margin-top:12px}
     @media(min-width:700px){main{padding-left:28px;padding-right:28px}.welcome{margin-top:9vh}}
   </style>
 </head>
 <body>
 <div class="app">
-  <header><div class="mark">N</div><div><div class="brand">TalkNPT</div><div class="by">by BackAI</div></div><div class="spacer"></div><button class="iconbtn" id="newchat" aria-label="New chat" title="New chat">＋</button></header>
+  <header><div class="mark">N</div><div><div class="brand">TalkNPT</div><div class="by">by BackAI</div></div><div class="spacer"></div><button class="account" id="accountButton">Profile</button><button class="iconbtn" id="newchat" aria-label="New chat" title="New chat">＋</button></header>
   <main id="main"><section class="welcome" id="welcome"><div class="mark">N</div><h1>How can I help?</h1><p class="sub">Ask anything, explore ideas or get things done with TalkNPT.</p><div class="suggestions">
     <button class="suggestion" data-prompt="Help me brainstorm some ideas"><span>✦</span>Help me brainstorm<span>↗</span></button>
     <button class="suggestion" data-prompt="Search the web for the latest news today"><span>◎</span>What's happening today?<span>↗</span></button>
     <button class="suggestion" data-prompt="Help me write something"><span>✎</span>Write something for me<span>↗</span></button>
   </div></section><section id="messages" hidden></section></main>
+  <div class="modal" id="accountModal" hidden><section class="dialog"><h2 id="accountTitle">TalkNPT profile</h2><p id="accountDescription">Create a local profile on this device. Email verification and cross-device sign-in are not available yet.</p><label for="profileName">Name</label><input id="profileName" maxlength="60" placeholder="Your name"><label for="profileEmail">Email address</label><input id="profileEmail" type="email" maxlength="254" placeholder="you@example.com"><div><button id="saveProfile">Save profile</button><button class="secondary" id="closeProfile">Close</button><button class="secondary" id="signOut" hidden>Sign out</button></div><p class="account-note">Stored only in this browser. This is not a verified or secure account.</p></section></div>
   <div id="error" class="error" hidden></div>
   <div class="preview" id="preview" hidden><img id="previewImage" alt="Selected image"><span>Image attached</span><button type="button" id="removeImage" aria-label="Remove image">×</button></div>
   <form id="composer"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden><button class="attach" id="attach" type="button" aria-label="Attach image">＋</button><textarea id="input" rows="1" placeholder="Message TalkNPT" aria-label="Message TalkNPT"></textarea><button class="send" id="send" type="submit" aria-label="Send">↑</button></form>
 </div>
 <script>
 const API="/api/chat", input=document.querySelector("#input"), messages=document.querySelector("#messages"), welcome=document.querySelector("#welcome"), main=document.querySelector("#main"), form=document.querySelector("#composer"), sendBtn=document.querySelector("#send"), errorBox=document.querySelector("#error");
-let history=[], selectedImage=null;
+let history=[], selectedImage=null, profile=null;
+try{profile=JSON.parse(localStorage.getItem("talknpt-profile")||"null");}catch{profile=null;}
+const accountButton=document.querySelector("#accountButton"), accountModal=document.querySelector("#accountModal"), profileName=document.querySelector("#profileName"), profileEmail=document.querySelector("#profileEmail"), signOut=document.querySelector("#signOut");
+function refreshProfile(){accountButton.textContent=profile?.name||"Profile";signOut.hidden=!profile;document.querySelector("#accountTitle").textContent=profile?"Your profile":"Create a profile";}
+refreshProfile();
+accountButton.addEventListener("click",()=>{profileName.value=profile?.name||"";profileEmail.value=profile?.email||"";refreshProfile();accountModal.hidden=false;});
+document.querySelector("#closeProfile").addEventListener("click",()=>accountModal.hidden=true);
+document.querySelector("#saveProfile").addEventListener("click",()=>{const name=profileName.value.trim(),email=profileEmail.value.trim();if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){document.querySelector("#accountDescription").textContent="Enter your name and a valid email address.";return;}profile={name,email};localStorage.setItem("talknpt-profile",JSON.stringify(profile));refreshProfile();accountModal.hidden=true;});
+signOut.addEventListener("click",()=>{profile=null;localStorage.removeItem("talknpt-profile");refreshProfile();accountModal.hidden=true;});
 try{history=JSON.parse(localStorage.getItem("talknpt-history")||"[]");}catch{history=[];}
 const fileInput=document.querySelector("#file"), preview=document.querySelector("#preview"), previewImage=document.querySelector("#previewImage");
 document.querySelector("#attach").addEventListener("click",()=>fileInput.click());
