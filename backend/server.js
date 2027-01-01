@@ -4,12 +4,31 @@ const PORT = Number(process.env.PORT || 8080);
 const API_KEY = process.env.OPENAI_API_KEY;
 const API_URL = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
-const SYSTEM = "You are TalkNPT, a friendly, helpful AI assistant made by BackAI. Be clear, honest, and useful.";
 
 const windows = new Map();
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 12;
 const MAX_BODY = 64 * 1024;
+
+function currentDateTimeContext() {
+  const now = new Date();
+  const utc = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    dateStyle: "full",
+    timeStyle: "long",
+    hourCycle: "h23"
+  }).format(now);
+  const london = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    dateStyle: "full",
+    timeStyle: "long",
+    hourCycle: "h23"
+  }).format(now);
+  return `Current date and time (live server clock, refreshed for this request):
+- UTC/GMT: ${utc}
+- Europe/London local time: ${london}
+Use this information when asked about the current time or date. GMT is UTC; the UK may use BST during summer. Do not claim you lack access to a live clock. Be clear that these timestamps are the time this request reached the server.`;
+}
 
 function send(res, status, payload) {
   res.writeHead(status, {
@@ -31,43 +50,52 @@ function allowed(ip) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/health") {
+  if (req.method === "GET" && req.url?.split("?")[0] === "/health") {
     return send(res, 200, { ok: true, service: "TalkNPT backend" });
   }
-  if (req.method !== "POST" || req.url !== "/api/chat") {
-    return send(res, 404, { error: "Not found" });
+  if (req.method !== "POST" || req.url?.split("?")[0] !== "/api/chat") {
+    return send(res, 404, { error: "Endpoint not found. Use POST /api/chat." });
   }
   if (!API_KEY) {
-    return send(res, 503, { error: "AI provider is not configured" });
+    return send(res, 503, { error: "TalkNPT's AI provider is not configured. Please contact the administrator." });
   }
 
   const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").toString().split(",")[0].trim();
   if (!allowed(ip)) {
-    return send(res, 429, { error: "Too many requests. Please wait a minute." });
+    return send(res, 429, { error: "Too many requests. Please wait a minute and try again." });
   }
 
+  let body;
   try {
     let raw = "";
     for await (const chunk of req) {
       raw += chunk;
       if (raw.length > MAX_BODY) {
-        req.destroy();
-        return;
+        return send(res, 413, { error: "Your message is too large. Please shorten it and try again." });
       }
     }
+    body = JSON.parse(raw || "{}");
+  } catch {
+    return send(res, 400, { error: "The request could not be read. Please try sending your message again." });
+  }
 
-    const body = JSON.parse(raw || "{}");
-    if (!Array.isArray(body.messages) || body.messages.length === 0) {
-      return send(res, 400, { error: "messages must be a non-empty array" });
-    }
+  if (!Array.isArray(body.messages) || body.messages.length === 0) {
+    return send(res, 400, { error: "Please send a message before trying again." });
+  }
 
-    const messages = body.messages.slice(-20).map((item) => {
+  let messages;
+  try {
+    messages = body.messages.slice(-20).map((item) => {
       if (!item || !["user", "assistant"].includes(item.role) || typeof item.content !== "string") {
         throw new Error("Invalid message format");
       }
       return { role: item.role, content: item.content.slice(0, 12000) };
     });
+  } catch {
+    return send(res, 400, { error: "One of the chat messages was invalid. Please start a new message and try again." });
+  }
 
+  try {
     const upstream = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -76,23 +104,42 @@ const server = http.createServer(async (req, res) => {
       },
       body: JSON.stringify({
         model: MODEL,
-        messages: [{ role: "system", content: SYSTEM }, ...messages]
+        messages: [
+          {
+            role: "system",
+            content: `You are TalkNPT, a friendly, helpful AI assistant made by BackAI. Be clear, honest, and useful. Give direct answers, explain things simply when useful, and never invent facts.\n\n${currentDateTimeContext()}`
+          },
+          ...messages
+        ]
       }),
       signal: AbortSignal.timeout(55_000)
     });
 
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      console.error("AI provider error:", upstream.status, data.error?.message || "unknown");
-      return send(res, 502, { error: "The AI provider request failed" });
+      const providerMessage = data.error?.message || data.message || "The AI provider returned an unexpected response.";
+      console.error("AI provider error:", upstream.status, providerMessage);
+      if (upstream.status === 429) {
+        return send(res, 503, { error: "TalkNPT is receiving too many requests right now. Please wait a little and try again." });
+      }
+      if (upstream.status === 401 || upstream.status === 403) {
+        return send(res, 502, { error: "TalkNPT could not authenticate with its AI provider. The administrator needs to check the API key." });
+      }
+      return send(res, 502, { error: `TalkNPT's AI provider returned an error (HTTP ${upstream.status}). Please try again shortly.` });
     }
 
     const reply = data.choices?.[0]?.message?.content?.trim();
-    if (!reply) return send(res, 502, { error: "The AI provider returned no reply" });
+    if (!reply) {
+      console.error("AI provider returned no message content:", JSON.stringify(data).slice(0, 1000));
+      return send(res, 502, { error: "The AI provider returned an empty reply. Please try again." });
+    }
     return send(res, 200, { reply });
   } catch (error) {
-    console.error("Chat request failed:", error.message);
-    return send(res, 400, { error: "Unable to process the chat request" });
+    console.error("Chat request failed:", error.name, error.message);
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      return send(res, 504, { error: "TalkNPT took too long to respond. Please try again." });
+    }
+    return send(res, 502, { error: "TalkNPT could not reach its AI provider. Please check your connection and try again." });
   }
 });
 
