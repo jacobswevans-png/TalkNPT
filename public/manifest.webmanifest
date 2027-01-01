@@ -1,0 +1,17 @@
+{
+  "name": "TalkNPT by BackAI",
+  "short_name": "TalkNPT",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101116",
+  "theme_color": "#14151d",
+  "description": "Your AI assistant by BackAI.",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
