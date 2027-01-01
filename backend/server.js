@@ -1,9 +1,30 @@
 import http from "node:http";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const PORT = Number(process.env.PORT || 8080);
 const API_KEY = process.env.OPENAI_API_KEY;
 const API_URL = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1/chat/completions";
 const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
+const MIME_TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/manifest+json; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json; charset=utf-8" };
+
+async function serveStatic(req, res) {
+  const pathname = new URL(req.url || "/", "http://localhost").pathname;
+  const requested = pathname === "/" ? "/index.html" : pathname;
+  const filePath = path.resolve(PUBLIC_DIR, "." + decodeURIComponent(requested));
+  if (filePath !== PUBLIC_DIR && !filePath.startsWith(PUBLIC_DIR + path.sep)) return false;
+  try {
+    const content = await readFile(filePath);
+    const type = MIME_TYPES[path.extname(filePath)] || "application/octet-stream";
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": requested === "/service-worker.js" ? "no-cache" : "public, max-age=300" });
+    res.end(content);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const windows = new Map();
 const WINDOW_MS = 60_000;
