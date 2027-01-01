@@ -1,27 +1,16 @@
 workflows:
-  talknpt-testflight:
-    name: TalkNPT iOS build
+  talknpt-ios:
+    name: TalkNPT iOS simulator build
     instance_type: mac_mini_m2
     max_build_duration: 45
-    integrations:
-      app_store_connect: BackAI-ASC-Key
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.backai.talknpt
       xcode: latest
     scripts:
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Generate Xcode project
         script: xcodegen generate
-      - name: Apply signing profiles
-        script: xcode-project use-profiles
-      - name: Build IPA
-        script: xcode-project build-ipa --project TalkNPT.xcodeproj --scheme TalkNPT
+      - name: Build for iOS Simulator without signing
+        script: xcodebuild -project TalkNPT.xcodeproj -scheme TalkNPT -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
     artifacts:
-      - build/ios/ipa/*.ipa
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: true
+      - build/Build/Products/Debug-iphonesimulator/*.app
