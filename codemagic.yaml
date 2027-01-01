@@ -1,6 +1,6 @@
 workflows:
   talknpt-ios:
-    name: TalkNPT iOS simulator build
+    name: TalkNPT iOS unsigned IPA build
     instance_type: mac_mini_m4
     max_build_duration: 45
     environment:
@@ -10,7 +10,22 @@ workflows:
         script: brew install xcodegen
       - name: Generate Xcode project
         script: xcodegen generate
-      - name: Build for iOS Simulator without signing
-        script: xcodebuild -project TalkNPT.xcodeproj -scheme TalkNPT -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Build Release for iOS device without signing
+        script: |
+          xcodebuild -project TalkNPT.xcodeproj \
+            -scheme TalkNPT \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package into unsigned IPA
+        script: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/TalkNPT.app Payload/
+          zip -r TalkNPT-unsigned.ipa Payload
     artifacts:
-      - build/Build/Products/Debug-iphonesimulator/*.app
+      - TalkNPT-unsigned.ipa
