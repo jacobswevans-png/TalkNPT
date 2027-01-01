@@ -3,8 +3,7 @@ import SwiftUI
 enum TalkNPTConfig {
     static let assistantName = "TalkNPT"
     static let companyName = "BackAI"
-    // Replace this with the HTTPS URL of your deployed backend before live testing.
-    static let chatURL = URL(string: "https://YOUR-RENDER-SERVICE.onrender.com/api/chat")
+    static let chatURL = URL(string: "https://talknpt-backend.onrender.com/api/chat")
 }
 
 struct APIMessage: Codable {
@@ -53,15 +52,14 @@ final class ChatViewModel: ObservableObject {
             history.append(APIMessage(role: "assistant", content: reply))
             bubbles.append(ChatBubble(isUser: false, text: reply))
         } catch {
-            let message = error.localizedDescription
-            errorMessage = message
-            bubbles.append(ChatBubble(isUser: false, text: "I couldn't get a response. (message)"))
+            let detail = error.localizedDescription
+            errorMessage = detail
+            bubbles.append(ChatBubble(isUser: false, text: "I couldn't get a response: \(detail)"))
         }
     }
 
     private func fetchReply() async throws -> String {
-        guard let url = TalkNPTConfig.chatURL,
-              !url.absoluteString.contains("YOUR-RENDER-SERVICE") else {
+        guard let url = TalkNPTConfig.chatURL else {
             throw ChatError.notConfigured
         }
 
