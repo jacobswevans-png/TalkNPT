@@ -14,6 +14,9 @@ targets:
     platform: iOS
     sources:
       - Sources
+    dependencies:
+      - target: TalkNPTSafariExtension
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.backai.talknpt
@@ -23,3 +26,24 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
+  TalkNPTSafariExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - SafariExtension/Extension
+    resources:
+      - SafariExtension/Resources/manifest.json
+      - SafariExtension/Resources/popup.html
+      - SafariExtension/Resources/popup.css
+      - SafariExtension/Resources/popup.js
+      - SafariExtension/Resources/content.js
+      - SafariExtension/Resources/background.js
+    info:
+      path: SafariExtension/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.backai.talknpt.extension
+        PRODUCT_NAME: TalkNPT Safari Extension
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"

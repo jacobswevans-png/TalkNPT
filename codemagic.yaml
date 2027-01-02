@@ -55,6 +55,7 @@ workflows:
         script: |
           set -euo pipefail
           app-store-connect fetch-signing-files com.backai.talknpt --type IOS_APP_DEVELOPMENT --create
+          app-store-connect fetch-signing-files com.backai.talknpt.extension --type IOS_APP_DEVELOPMENT --create
 
       - name: Install signing certificate
         script: |
