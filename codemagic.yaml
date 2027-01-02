@@ -10,8 +10,10 @@ workflows:
         script: brew install xcodegen librsvg
       - name: Generate iOS app icon from icon.svg
         script: |
+          set -euo pipefail
           mkdir -p Sources/Assets.xcassets/AppIcon.appiconset
           rsvg-convert -w 1024 -h 1024 backend/public/icon.svg > Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          test -s Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
           cat > Sources/Assets.xcassets/AppIcon.appiconset/Contents.json <<'EOF'
           {
             "images" : [
@@ -32,6 +34,7 @@ workflows:
         script: xcodegen generate
       - name: Build Release for iOS device without signing
         script: |
+          set -euo pipefail
           xcodebuild -project TalkNPT.xcodeproj \
             -scheme TalkNPT \
             -sdk iphoneos \
@@ -42,10 +45,31 @@ workflows:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             build
-      - name: Package into unsigned IPA
+          APP_PATH="build/Build/Products/Release-iphoneos/TalkNPT.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Xcode did not create $APP_PATH"
+            find build/Build/Products -maxdepth 4 -print || true
+            exit 1
+          fi
+          if [ ! -f "$APP_PATH/TalkNPT" ]; then
+            echo "ERROR: TalkNPT executable is missing from the app bundle"
+            find "$APP_PATH" -maxdepth 2 -print
+            exit 1
+          fi
+      - name: Package and verify unsigned IPA
         script: |
+          set -euo pipefail
+          rm -rf Payload TalkNPT-unsigned.ipa
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/TalkNPT.app Payload/
-          zip -r TalkNPT-unsigned.ipa Payload
+          /usr/bin/ditto "build/Build/Products/Release-iphoneos/TalkNPT.app" "Payload/TalkNPT.app"
+          /usr/bin/zip -qry TalkNPT-unsigned.ipa Payload
+          if [ ! -s TalkNPT-unsigned.ipa ]; then
+            echo "ERROR: IPA is missing or empty"
+            exit 1
+          fi
+          /usr/bin/unzip -t TalkNPT-unsigned.ipa
+          echo "IPA package created successfully:"
+          ls -lh TalkNPT-unsigned.ipa
+          /usr/bin/stat -f "IPA size: %z bytes" TalkNPT-unsigned.ipa
     artifacts:
       - TalkNPT-unsigned.ipa
