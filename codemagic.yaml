@@ -1,13 +1,26 @@
 workflows:
   talknpt-ios:
-    name: TalkNPT iOS IPA build
+    name: TalkNPT iOS signed IPA
     instance_type: mac_mini_m4
     max_build_duration: 45
+
+    # Create an App Store Connect API integration in Codemagic
+    # named "codemagic" before running this workflow.
+    integrations:
+      app_store_connect: codemagic
+
     environment:
       xcode: latest
+      ios_signing:
+        distribution_type: development
+        bundle_identifier: com.backai.talknpt
+
     scripts:
       - name: Install XcodeGen and SVG converter
-        script: brew install xcodegen librsvg
+        script: |
+          set -euo pipefail
+          brew install xcodegen librsvg
+
       - name: Generate iOS app icon from icon.svg
         script: |
           set -euo pipefail
@@ -18,7 +31,7 @@ workflows:
           {
             "images" : [
               {
-                "filename" : "icon.svg",
+                "filename" : "AppIcon.png",
                 "idiom" : "universal",
                 "platform" : "ios",
                 "size" : "1024x1024"
@@ -30,46 +43,59 @@ workflows:
             }
           }
           EOF
+
       - name: Generate Xcode project
-        script: xcodegen generate
-      - name: Build Release for iOS device with signing
         script: |
           set -euo pipefail
-          xcodebuild -project TalkNPT.xcodeproj \
-            -scheme TalkNPT \
-            -sdk iphoneos \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=YES \
-            CODE_SIGNING_ALLOWED=YES \
-            build
-          APP_PATH="build/Build/Products/Release-iphoneos/TalkNPT.app"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "ERROR: Xcode did not create $APP_PATH"
-            find build/Build/Products -maxdepth 4 -print || true
-            exit 1
-          fi
-          if [ ! -f "$APP_PATH/TalkNPT" ]; then
-            echo "ERROR: TalkNPT executable is missing from the app bundle"
-            find "$APP_PATH" -maxdepth 2 -print
-            exit 1
-          fi
-      - name: Package and verify Signed IPA
+          xcodegen generate
+
+      - name: Initialize signing keychain
         script: |
           set -euo pipefail
-          rm -rf Payload TalkNPT-unsigned.ipa
-          mkdir -p Payload
-          /usr/bin/ditto "build/Build/Products/Release-iphoneos/TalkNPT.app" "Payload/TalkNPT.app"
-          /usr/bin/zip -qry TalkNPT-unsigned.ipa Payload
-          if [ ! -s TalkNPT-unsigned.ipa ]; then
-            echo "ERROR: IPA is missing or empty"
+          keychain initialize
+
+      - name: Fetch or create Apple development signing files
+        script: |
+          set -euo pipefail
+          app-store-connect fetch-signing-files com.backai.talknpt --type IOS_DEVELOPMENT --create
+
+      - name: Install signing certificate
+        script: |
+          set -euo pipefail
+          keychain add-certificates
+
+      - name: Apply provisioning profile to Xcode project
+        script: |
+          set -euo pipefail
+          xcode-project use-profiles
+
+      - name: Build and export signed IPA
+        script: |
+          set -euo pipefail
+          xcode-project build-ipa --project TalkNPT.xcodeproj --scheme TalkNPT
+
+          IPA_PATH="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' -type f -print -quit)"
+          if [ -z "$IPA_PATH" ] || [ ! -s "$IPA_PATH" ]; then
+            echo "ERROR: Codemagic did not produce a non-empty signed IPA."
+            find build -maxdepth 5 -type f -print || true
             exit 1
           fi
-          /usr/bin/unzip -t TalkNPT.ipa
-          echo "IPA package created successfully:"
-          ls -lh TalkNPT-unsigned.ipa
-          /usr/bin/stat -f "IPA size: %z bytes" TalkNPT.ipa
+
+          echo "Signed IPA created:"
+          ls -lh "$IPA_PATH"
+          /usr/bin/unzip -t "$IPA_PATH"
+
+          APP_ENTITLEMENTS="$(mktemp)"
+          APP_PAYLOAD="$(mktemp -d)"
+          /usr/bin/unzip -q "$IPA_PATH" -d "$APP_PAYLOAD"
+          APP_PATH="$APP_PAYLOAD/Payload/TalkNPT.app"
+          if [ ! -d "$APP_PATH" ] || [ ! -f "$APP_PATH/embedded.mobileprovision" ]; then
+            echo "ERROR: IPA is missing the app bundle or embedded provisioning profile."
+            exit 1
+          fi
+          codesign --verify --deep --strict "$APP_PATH"
+          echo "Code signature and embedded provisioning profile verified."
+
     artifacts:
-      - TalkNPT.ipa
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
