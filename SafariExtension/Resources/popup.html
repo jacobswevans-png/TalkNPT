@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TalkNPT</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><div class="mark">N</div><div><strong>TalkNPT</strong><small>by BackAI</small></div></header>
+  <main>
+    <div class="context" id="pageContext">Reading current page…</div>
+    <div class="actions">
+      <button data-mode="chat">Ask TalkNPT</button>
+      <button data-mode="summarise">Summarise page</button>
+      <button data-mode="explain">Explain selected text</button>
+    </div>
+    <label for="prompt">Your message</label>
+    <textarea id="prompt" rows="4" placeholder="Ask anything about this page…"></textarea>
+    <button class="send" id="send">Send to TalkNPT <span>↑</span></button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <article id="answer" hidden></article>
+  </main>
+  <footer>TalkNPT · Neural Pre-trained Transformer</footer>
+  <script src="popup.js"></script>
+</body>
+</html>
