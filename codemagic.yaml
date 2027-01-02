@@ -1,6 +1,6 @@
 workflows:
   talknpt-ios:
-    name: TalkNPT iOS unsigned IPA build
+    name: TalkNPT iOS IPA build
     instance_type: mac_mini_m4
     max_build_duration: 45
     environment:
