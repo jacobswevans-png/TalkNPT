@@ -32,7 +32,12 @@ targets:
     sources:
       - SafariExtension/Extension
     resources:
-      - SafariExtension/Resources
+      - SafariExtension/Resources/manifest.json
+      - SafariExtension/Resources/popup.html
+      - SafariExtension/Resources/popup.css
+      - SafariExtension/Resources/popup.js
+      - SafariExtension/Resources/content.js
+      - SafariExtension/Resources/background.js
     info:
       path: SafariExtension/Info.plist
     settings:
