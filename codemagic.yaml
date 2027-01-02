@@ -11,9 +11,6 @@ workflows:
 
     environment:
       xcode: latest
-      ios_signing:
-        distribution_type: development
-        bundle_identifier: com.backai.talknpt
 
     scripts:
       - name: Install XcodeGen and SVG converter
@@ -57,7 +54,7 @@ workflows:
       - name: Fetch or create Apple development signing files
         script: |
           set -euo pipefail
-          app-store-connect fetch-signing-files com.backai.talknpt --type IOS_DEVELOPMENT --create
+          app-store-connect fetch-signing-files com.backai.talknpt --type IOS_APP_DEVELOPMENT --create
 
       - name: Install signing certificate
         script: |
