@@ -18,7 +18,7 @@ workflows:
           {
             "images" : [
               {
-                "filename" : "AppIcon.png",
+                "filename" : "icon.svg",
                 "idiom" : "universal",
                 "platform" : "ios",
                 "size" : "1024x1024"
@@ -32,7 +32,7 @@ workflows:
           EOF
       - name: Generate Xcode project
         script: xcodegen generate
-      - name: Build Release for iOS device without signing
+      - name: Build Release for iOS device with signing
         script: |
           set -euo pipefail
           xcodebuild -project TalkNPT.xcodeproj \
@@ -42,8 +42,8 @@ workflows:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=YES \
+            CODE_SIGNING_ALLOWED=YES \
             build
           APP_PATH="build/Build/Products/Release-iphoneos/TalkNPT.app"
           if [ ! -d "$APP_PATH" ]; then
@@ -56,7 +56,7 @@ workflows:
             find "$APP_PATH" -maxdepth 2 -print
             exit 1
           fi
-      - name: Package and verify unsigned IPA
+      - name: Package and verify Signed IPA
         script: |
           set -euo pipefail
           rm -rf Payload TalkNPT-unsigned.ipa
@@ -67,9 +67,9 @@ workflows:
             echo "ERROR: IPA is missing or empty"
             exit 1
           fi
-          /usr/bin/unzip -t TalkNPT-unsigned.ipa
+          /usr/bin/unzip -t TalkNPT.ipa
           echo "IPA package created successfully:"
           ls -lh TalkNPT-unsigned.ipa
-          /usr/bin/stat -f "IPA size: %z bytes" TalkNPT-unsigned.ipa
+          /usr/bin/stat -f "IPA size: %z bytes" TalkNPT.ipa
     artifacts:
-      - TalkNPT-unsigned.ipa
+      - TalkNPT.ipa
